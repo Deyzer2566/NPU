@@ -66,10 +66,10 @@ endmodule
 
 module vector_builder (
     input wire clk_i,
-    input logic [7:0] x,
+    input logic signed [7:0] x,
     input logic [1:0] ind,
     input logic we,
-    output logic [7:0] buff[0:3],
+    output logic signed [7:0] buff[0:3],
     input logic rst_i
 );
 
@@ -111,7 +111,7 @@ endinterface
 
 module local_memory
 # (
-    parameter MEM_SIZE = 32
+    parameter MEM_SIZE = 6
 ) (
     input clk_i,
     dual_read_memory_bus.mem mem
@@ -120,13 +120,20 @@ module local_memory
     logic [31:0] ram[0:MEM_SIZE-1];
 
     always @* begin
-        mem.rdata1 = ram[mem.addr1];
-        mem.rdata2 = ram[mem.addr2];
+        if(mem.addr1 >= MEM_SIZE)
+            mem.rdata1 = 32'h0;
+        else
+            mem.rdata1 = ram[mem.addr1];
+        if(mem.addr2 >= MEM_SIZE)
+            mem.rdata2 = 32'h0;
+        else
+            mem.rdata2 = ram[mem.addr2];
     end
 
     always @(posedge clk_i) begin
         if (mem.we) begin
-            ram[mem.wdata_addr] <= mem.wdata;
+            if (mem.wdata_addr < MEM_SIZE)
+                ram[mem.wdata_addr] <= mem.wdata;
         end
     end
     
@@ -139,9 +146,9 @@ module instruction_executor
     parameter INSTRUCTION_WIDTH = ADDR_WIDTH*3 + $clog2(SOURCES_COUNT) + 6,
     parameter PE_COUNT = 3
 ) (
-    input [INSTRUCTION_WIDTH-1:0] instruction,
+    input logic [INSTRUCTION_WIDTH-1:0] instruction,
     memory_bus.user sm,
-    output disable_clock,
+    output logic disable_clock,
     dual_read_memory_bus.user lm,
     ring_buffer.saver rb_out,
     ring_buffer.reader rb_in[0:PE_COUNT-2],
@@ -250,38 +257,75 @@ interface ring_buffer;
     
 endinterface
 
+interface fifo;
+    logic [31:0] val;
+    logic we;
+    modport pusher(
+        output val, we
+    );
+    modport poper(
+        input val, we
+    );
+endinterface
+
 module pe
 # (
-    parameter PE_COUNT=3
+    parameter PE_COUNT=3,
+    parameter INST_MEMORY_SIZE=1000
 ) (
         input clk_i,
         input rst_inst,
+        input enable_i,
         memory_bus.user sm,
         ring_buffer.saver rb_out,
-        ring_buffer.reader rb_in[0:PE_COUNT-2]
+        ring_buffer.reader rb_in[0:PE_COUNT-2],
+        fifo.poper fifo_im
 );
 
     dual_read_memory_bus lm_int();
     local_memory lm(.mem(lm_int.mem), .clk_i(clk_i));
 
     logic disable_clock;
+    logic enabled;
+    assign enabled = (~disable_clock) & enable_i;
     
-    logic[ie.INSTRUCTION_WIDTH-1:0] instruction_mem[0:1000-1];
+    logic[39-1:0] instruction_mem[0:INST_MEMORY_SIZE-1];
     logic [31:0] pc;
-    logic [ie.INSTRUCTION_WIDTH-1:0] cur_instruction;
-    assign cur_instruction = instruction_mem[pc];
+    logic [39-1:0] cur_instruction;
 
     instruction_executor#(.PE_COUNT(PE_COUNT)) ie(.sm(sm), .lm(lm_int.user),
         .instruction(cur_instruction), .disable_clock(disable_clock),
         .rb_out(rb_out), .rb_in(rb_in),
-        .clk_i(clk_i & !disable_clock));
+        .clk_i(clk_i & enabled));
+
+    logic cnt;
+    logic [31:0] fifo_pointer;
 
     always @(posedge clk_i) begin
         if (rst_inst) begin
             pc <= 0;
-        end
-        else if (!disable_clock) begin
+            cnt <= 0;
+            fifo_pointer <= 32'h0;
+        end else if (enabled) begin
             pc <= pc+1;
+        end else if (~enable_i) begin
+            pc <= 0;
+        end
+        if (fifo_im.we) begin
+            if (cnt == 0) begin
+                instruction_mem[fifo_pointer][31:0] <= fifo_im.val;
+                instruction_mem[fifo_pointer][39-1:32] <= 0;
+                cnt <= 1;
+            end else begin
+                instruction_mem[fifo_pointer][39-1:32] <= fifo_im.val[39-1-32:0];
+                fifo_pointer <= fifo_pointer + 1;
+                cnt <= 0;
+            end
+        end
+        if (pc < INST_MEMORY_SIZE) begin
+            cur_instruction <= instruction_mem[pc];
+        end else begin
+            cur_instruction <= 39'h1<<36;
         end
     end
     

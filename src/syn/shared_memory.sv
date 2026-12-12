@@ -30,12 +30,16 @@ module memory
     logic [31:0] ram[0:RAM_SIZE-1];
 
     always @* begin
-        m.rdata = ram[m.addr];
+        if (m.addr < RAM_SIZE)
+            m.rdata = ram[m.addr];
+        else
+            m.rdata = 32'h0;
     end
     
     always @(posedge clk_i) begin
         if (m.we) begin
-            ram[m.addr] <= m.wdata;
+            if (m.addr < RAM_SIZE)
+                ram[m.addr] <= m.wdata;
         end
     end
         
