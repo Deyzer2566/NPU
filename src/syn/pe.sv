@@ -10,10 +10,14 @@ module systolic_array (
     always_comb begin
         for (int i = 0; i < 4; i++) begin
             prod[i] = (x1[i] * x2[i]);
+            if (prod[i] >= $signed(16'(128*16)))
+                out[i] = 8'h7f;
+            else if (prod[i] <= -$signed(16'(128*16)))
+                out[i] = -8'h7f;
+            else
+                out[i] = prod[i][11:4];
         end
     end
-
-    assign out = {prod[0][11:4], prod[1][11:4], prod[2][11:4], prod[3][11:4]};
 
 endmodule
 
