@@ -1,4 +1,3 @@
-`timescale 1ns / 1ps
 
 module systolic_array (
     input logic signed [7:0] x1 [0:3],

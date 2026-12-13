@@ -1,4 +1,3 @@
-`timescale 1ns / 1ps
 
 interface memory_bus;
     
@@ -27,19 +26,20 @@ module memory
     input clk_i
 );
     
-    logic [31:0] ram[0:RAM_SIZE-1];
+    logic [7:0] ram[0:RAM_SIZE-1];
 
     always @* begin
         if (m.addr < RAM_SIZE)
-            m.rdata = ram[m.addr];
+            m.rdata = {ram[m.addr+3], ram[m.addr+2], ram[m.addr+1], ram[m.addr]};
         else
             m.rdata = 32'h0;
     end
     
     always @(posedge clk_i) begin
         if (m.we) begin
-            if (m.addr < RAM_SIZE)
-                ram[m.addr] <= m.wdata;
+            for(int i = 0;i<4;i++)
+                if (m.addr+i < RAM_SIZE)
+                    ram[m.addr+i] <= m.wdata[i*8 +:8];
         end
     end
         

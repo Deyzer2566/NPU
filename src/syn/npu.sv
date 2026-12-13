@@ -1,4 +1,3 @@
-`timescale 1ns / 1ps
 
 module npu
 # (
@@ -84,7 +83,7 @@ module npu
                 enable_pe <= bus.wdata[0];
             end
             for(int i = 0;i<PE_COUNT;i++) begin
-                if(bus.addr == IM_ADDR_BASE+i) begin
+                if(bus.addr == IM_ADDR_BASE+i*4) begin
                     pe_im_we[i] <= 1;
                     pe_im_wdata <= bus.wdata;
                 end
