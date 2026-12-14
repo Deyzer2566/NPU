@@ -514,6 +514,7 @@ for ind, layer in enumerate(model):
         prev_len = len(out_inds1)
 for i in range(PEs):
     instructions[i][-1].disable_clock=True
+    instructions[i] += [NPUInstruct(0, 0, 0, Source.SYSTOLIC_ARRAY, False, False, False, True, False, False)]
 
 out_addr, out_len = prev_out_addr, prev_len
 print(f'Адрес выхода={out_addr}, Размер (в векторах по 4 значения)={out_len}')

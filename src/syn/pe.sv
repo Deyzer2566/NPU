@@ -282,7 +282,8 @@ module pe
         memory_bus.user sm,
         ring_buffer.saver rb_out,
         ring_buffer.reader rb_in[0:PE_COUNT-2],
-        fifo.poper fifo_im
+        fifo.poper fifo_im,
+        output logic finished_o
 );
 
     dual_read_memory_bus lm_int();
@@ -303,6 +304,7 @@ module pe
 
     logic cnt;
     logic [31:0] fifo_pointer;
+    assign finished_o = enable_i & disable_clock;
 
     always @(posedge clk_i) begin
         if (rst_inst) begin

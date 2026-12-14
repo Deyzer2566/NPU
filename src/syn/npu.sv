@@ -29,6 +29,7 @@ module npu
 
     logic [31:0] pe_im_wdata;
     logic pe_im_we[0:PE_COUNT-1];
+    logic [0:PE_COUNT-1] pe_finished;
 
     generate
         for (genvar i = 0; i < PE_COUNT; i++) begin : pe_inst
@@ -52,7 +53,8 @@ module npu
                 .sm(pe_sm_bus[i].user),
                 .rb_out(rb_out[i].saver),
                 .rb_in(rb_in),
-                .fifo_im(fifo_im)
+                .fifo_im(fifo_im),
+                .finished_o(pe_finished[i])
             );
         end
     endgenerate
@@ -93,7 +95,7 @@ module npu
             // end
         end else begin
             if(bus.addr == ENABLE_ADDR) begin
-                bus.rdata <= 32'h67676900 | {{31'h0}, enable_pe};
+                bus.rdata <= 32'h67676900 | {{30'h0}, {&pe_finished, enable_pe}};
             end else if(use_sm) begin
                 bus.rdata <= pe_sm_bus[PE_COUNT].rdata;
             end else begin
