@@ -2,7 +2,7 @@
 module npu
 # (
     parameter PE_COUNT = 2,
-    parameter RAM_SIZE = 8192
+    parameter RAM_SIZE = 1024
 ) (
     input clk_i,
     input rst_i,
@@ -64,7 +64,7 @@ module npu
 
     logic use_sm;
     /* verilator lint_off UNSIGNED */
-    assign use_sm = (bus.addr >= MEMORY_ADDR) && (bus.addr < MEMORY_ADDR+MEMORY_SIZE);
+    assign use_sm = !enable_pe && (bus.addr >= MEMORY_ADDR) && (bus.addr < MEMORY_ADDR+MEMORY_SIZE);
     /* verilator lint_on UNSIGNED */
     assign pe_sm_bus[PE_COUNT].addr = bus.addr & {32{use_sm}};
     assign pe_sm_bus[PE_COUNT].wdata = bus.wdata & {32{use_sm}};

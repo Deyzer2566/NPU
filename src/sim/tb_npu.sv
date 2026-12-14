@@ -32,8 +32,8 @@ initial begin
     for(int i = 0;i<inst_count+1;i++) begin // inst_count заполняется в gen.sv
         tick();
     end
-    for(int i = out_addr; i < out_addr + out_len; i++)// out_addr и out_len заполняются в gen.sv
-        $display("%x %x %x %x", m.shared_mem.ram[i][31:24], m.shared_mem.ram[i][23:16], m.shared_mem.ram[i][15:8], m.shared_mem.ram[i][7:0]);
+    for(int i = out_addr*4; i < (out_addr + out_len)*4; i+=4)// out_addr и out_len заполняются в gen.sv
+        $write("%x ", {m.shared_mem.ram[i+3], m.shared_mem.ram[i+2], m.shared_mem.ram[i+1], m.shared_mem.ram[i]});
     $finish;
 end
 

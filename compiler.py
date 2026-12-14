@@ -78,6 +78,8 @@ class NPUInstruct:
     def __init__(self,A,B,C,source_selector,save_to_shared,save_to_buffout,
                  reset_vb,disable_clock,use_sm,we_vectorbuilder,nop=False):
         self.A = A
+        if use_sm or save_to_shared:
+            B *= 4
         self.B = B
         self.C = C
         self.source_selector = source_selector
@@ -394,11 +396,12 @@ class PE_COMPACT_State(Enum):
 # l - количество векторов размера 4 ПЕРЕД упаковкой (для примера выше будет равен 3)
 def make_compact(addr, l, out_addr):
     l = l//4 + (1 if l%4 != 0 else 0)
-    int_size = l//PEs
-    occupies = [list(range(int_size*i, int_size*(i+1))) for i in range(PEs)]
-    int_size_1 = (l - int_size*PEs)
-    for i in range(int_size_1):
-        occupies[i] += list(range(int_size*PEs+i, int_size*PEs+i+1))
+    # int_size = l//PEs
+    # occupies = [list(range(int_size*i, int_size*(i+1))) for i in range(PEs)]
+    # int_size_1 = (l - int_size*PEs)
+    # for i in range(int_size_1):
+    #     occupies[i] += list(range(int_size*PEs+i, int_size*PEs+i+1))
+    occupies = [list(range(l))] + [[] for i in range(PEs-1)]
     steps = [0 for i in range(PEs)]
     sub_steps = [0 for i in range(PEs)]
     states = [[PE_State.FREE,PE_COMPACT_State.FREE] for pe in range(PEs)]
@@ -476,6 +479,7 @@ def make_compact(addr, l, out_addr):
 instructions = [[] for i in range(PEs)]
 muls_inds = []
 prev_out_addr = -1
+prev_len = -1
 for ind, layer in enumerate(model):
     if layer[0] == 'in':
         prev_out_addr = layers_indx_sm[ind][0][0]
@@ -484,6 +488,7 @@ for ind, layer in enumerate(model):
         l = l//4 + (1 if l %4 != 0 else 0)
         inst = make_sigmoid(prev_out_addr, l, layers_indx_sm[ind][0][0])
         prev_out_addr = layers_indx_sm[ind][0][0]
+        prev_len = l
         for pe in range(PEs):
             instructions[pe] += inst[pe]
     elif layer[0] == 'mul':
@@ -501,14 +506,16 @@ for ind, layer in enumerate(model):
         out_inds1 = [sm_ind+i for i in range(ll//4 + (1 if ll%4 != 0 else 0))]
         muls_inds += [(1,out_inds1)]
         sm_ind += len(out_inds1)
+        print('out_inds1', out_inds, out_inds1)
         inst = make_compact(out_inds[0], ll, out_inds1[0])
         for pe in range(PEs):
             instructions[pe] += inst[pe]
         prev_out_addr = out_inds1[0]
+        prev_len = len(out_inds1)
 for i in range(PEs):
     instructions[i][-1].disable_clock=True
 
-out_addr, out_len = prev_out_addr, len(layers_indx_sm[-1][0])
+out_addr, out_len = prev_out_addr, prev_len
 print(f'Адрес выхода={out_addr}, Размер (в векторах по 4 значения)={out_len}')
 
 # Если надо вывести инструкции
@@ -528,7 +535,7 @@ with open('gen.sv','w') as f:
     for i1 in layers_indx_sm:
         for i2 in i1:
             for i3 in i2:
-                print(sm_prefix+f'[{i3}] = 32\'h{hex(sum([sm_layout[i3][j]<<(8*j) for j in range(4)]))[2:]};', file=f)
+                print(sm_prefix+f'[{i3*4}+:4] = {"{"}{', '.join(["8'h"+hex(sm_layout[i3][j])[2:] for j in range(4)])}{"}"};', file=f)
     pes_prefix = 'm.pe_inst'
     for pe in range(PEs):
         for ind, i in enumerate(instructions[pe]):
